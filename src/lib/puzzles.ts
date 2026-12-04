@@ -1,0 +1,45 @@
+export type Role = 'A' | 'B';
+
+export type Puzzle = {
+  id: string;
+  title: string;
+  story: string;
+  requires?: string; // id of the puzzle that must be solved first
+  clues: Record<Role, { heading: string; body: string }>;
+};
+
+export const PUZZLES: Puzzle[] = [
+  {
+    id: 'raven-key',
+    title: 'The Raven Lock',
+    story:
+      'A brass lock sits on the vault door. It wants a five-letter word. One of you can read the symbols, and the other holds the key.',
+    clues: {
+      A: {
+        heading: 'The lock plate',
+        body: '▲  ●  ■  ◆  ★',
+      },
+      B: {
+        heading: 'The decoder card',
+        body: '★ = N\n✿ = M\n◆ = E\n☂ = T\n▲ = R\n■ = V\n● = A',
+      },
+    },
+  },
+  {
+    id: 'candle-dial',
+    title: 'The Candle Dial',
+    story:
+      'The door swings open onto a dusty study. A four-digit dial guards the inner safe. One of you has counted the room, and the other knows how the dial is read.',
+    requires: 'raven-key',
+    clues: {
+      A: {
+        heading: 'Your count of the room',
+        body: 'Candles: 3\nWindows: 7\nBooks: 1\nDoors: 4',
+      },
+      B: {
+        heading: 'Scratched into the safe',
+        body: 'Read the dial in the order of the ceiling stars:\nWindows, Candles, Doors, Books',
+      },
+    },
+  },
+];
