@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -15,13 +15,21 @@ import HostHintCard from '@/components/HostHintCard';
 
 type Player = { id: string; name: string };
 
-export default function HostPage() {
+function HostPage() {
   const { code } = useParams<{ code: string }>();
   const room = useRoom(code);
   const [players, setPlayers] = useState<Player[]>([]);
   const roomId = room?.id;
   const solved = usePuzzleProgress(roomId);
   const hints = useHints(roomId);
+
+  // undefined = not checked yet, null = this device has no key
+  const [hostKey, setHostKey] = useState<string | null | undefined>(undefined);
+  const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    setHostKey(localStorage.getItem(`host-${code}`));
+  }, [code]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -57,13 +65,20 @@ export default function HostPage() {
   }, [roomId]);
 
   async function startGame() {
-    await supabase.rpc('start_game', { room_code: code });
+    if (!hostKey) return;
+    setActionError('');
+    const { error } = await supabase.rpc('start_game', {
+      room_code: code,
+      p_host_key: hostKey,
+    });
+    if (error) setActionError(error.message);
   }
 
   function expire() {
     supabase.rpc('end_if_expired', { room_code: code });
   }
 
+  const isHost = !!hostKey;
   const showProgress =
     room?.status === 'playing' ||
     room?.status === 'won' ||
@@ -79,7 +94,14 @@ export default function HostPage() {
 
       {!room && <p className="text-gray-500">Loading room...</p>}
 
-      {room?.status === 'lobby' && (
+      {room && hostKey === null && (
+        <p className="mb-6 rounded border border-gray-400 bg-gray-50 p-3 text-sm">
+          View only. This device didn't create this room, so host controls are
+          turned off.
+        </p>
+      )}
+
+      {room?.status === 'lobby' && isHost && (
         <button
           onClick={startGame}
           disabled={players.length < 2}
@@ -88,6 +110,8 @@ export default function HostPage() {
           Start game
         </button>
       )}
+
+      {actionError && <p className="mb-4 text-red-600">{actionError}</p>}
 
       {room?.status === 'playing' && room.started_at && (
         <div className="mb-6">
@@ -103,12 +127,13 @@ export default function HostPage() {
         </div>
       )}
 
-      {room?.status === 'playing' && pendingHints.length > 0 && (
+      {room?.status === 'playing' && isHost && pendingHints.length > 0 && (
         <div className="mb-6 flex flex-col gap-3">
           {pendingHints.map((h) => (
             <HostHintCard
               key={h.id}
               hint={h}
+              hostKey={hostKey!}
               puzzle={PUZZLES.find((p) => p.id === h.puzzle_id)}
               sentCount={
                 hints.filter(
@@ -129,7 +154,8 @@ export default function HostPage() {
             {formatDuration(room.hints_used * HINT_PENALTY_SECONDS)})
           </p>
           <p className="mt-1 text-xl font-semibold">
-            Final time: {formatDuration(adjustedSeconds(elapsed, room.hints_used))}
+            Final time:{' '}
+            {formatDuration(adjustedSeconds(elapsed, room.hints_used))}
           </p>
           <Link href="/leaderboard" className="mt-3 inline-block underline">
             View leaderboard
@@ -180,5 +206,13 @@ export default function HostPage() {
         ))}
       </ul>
     </main>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<main className="p-8">Loading...</main>}>
+      <HostPage />
+    </Suspense>
   );
 }

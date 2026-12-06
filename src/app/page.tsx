@@ -1,19 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import Link from 'next/link';
-
-// Letters only, no easily confused characters (no O/0, I/1)
-function makeCode(length = 4) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  let code = '';
-  for (let i = 0; i < length; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return code;
-}
 
 export default function Home() {
   const router = useRouter();
@@ -25,13 +15,16 @@ export default function Home() {
   async function createRoom() {
     setLoading(true);
     setError('');
-    const code = makeCode();
-    const { error } = await supabase.from('rooms').insert({ code });
-    if (error) {
-      setError(error.message);
+
+    const { data, error: rpcError } = await supabase.rpc('create_room');
+    if (rpcError || !data) {
+      setError(rpcError?.message ?? 'Could not create a room.');
       setLoading(false);
       return;
     }
+
+    const { code, host_key } = data as { code: string; host_key: string };
+    localStorage.setItem(`host-${code}`, host_key);
     router.push(`/host/${code}`);
   }
 
@@ -45,32 +38,24 @@ export default function Home() {
       setLoading(false);
       return;
     }
-
-    const { data: room } = await supabase
-      .from('rooms')
-      .select('id, status')
-      .eq('code', code)
-      .maybeSingle();
-
-    if (!room) {
-      setError('No room found with that code.');
+    if (!code) {
+      setError('Enter a room code.');
       setLoading(false);
       return;
     }
 
-    const { data: player, error: joinError } = await supabase
-      .from('players')
-      .insert({ room_id: room.id, name: name.trim() })
-      .select('id')
-      .single();
+    const { data: playerId, error: joinError } = await supabase.rpc(
+      'join_room',
+      { room_code: code, player_name: name.trim() }
+    );
 
-    if (joinError || !player) {
+    if (joinError || !playerId) {
       setError(joinError?.message ?? 'Could not join the room.');
       setLoading(false);
       return;
     }
 
-    sessionStorage.setItem(`player-${code}`, player.id);
+    sessionStorage.setItem(`player-${code}`, playerId as string);
     router.push(`/room/${code}`);
   }
 

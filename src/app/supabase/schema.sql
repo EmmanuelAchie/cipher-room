@@ -223,3 +223,150 @@ where r.status = 'won'
   and r.finished_at is not null;
 
 grant select on leaderboard to anon, authenticated;
+
+
+
+
+
+-- 1. Where the host key lives. RLS on and NO policy = the browser can never read it.
+create table if not exists room_secrets (
+  room_id uuid primary key references rooms(id) on delete cascade,
+  host_key uuid not null default gen_random_uuid()
+);
+alter table room_secrets enable row level security;
+
+-- 2. Remove the old unprotected versions (otherwise they stay callable)
+drop function if exists start_game(text);
+drop function if exists send_hint(uuid, text);
+
+-- 3. Internal helper: is this the right key for this room? Not callable from the browser.
+create or replace function is_host(p_room_code text, p_key uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from rooms r
+    join room_secrets s on s.room_id = r.id
+    where r.code = p_room_code and s.host_key = p_key
+  );
+$$;
+revoke execute on function is_host(text, uuid) from public, anon, authenticated;
+
+-- 4. Create a room: generates the code AND the secret key on the server
+create or replace function create_room()
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  new_code text;
+  new_id uuid;
+  new_key uuid;
+begin
+  loop
+    new_code := '';
+    for i in 1..4 loop
+      new_code := new_code || substr(chars, 1 + floor(random() * length(chars))::int, 1);
+    end loop;
+    exit when not exists (select 1 from rooms r where r.code = new_code);
+  end loop;
+
+  insert into rooms (code) values (new_code) returning id into new_id;
+  insert into room_secrets (room_id) values (new_id) returning room_secrets.host_key into new_key;
+
+  return json_build_object('code', new_code, 'host_key', new_key);
+end;
+$$;
+
+-- 5. Join a room (lobby only)
+create or replace function join_room(room_code text, player_name text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  r rooms%rowtype;
+  pid uuid;
+begin
+  select * into r from rooms where code = upper(trim(room_code));
+  if not found then
+    raise exception 'No room found with that code.';
+  end if;
+  if r.status <> 'lobby' then
+    raise exception 'That game has already started.';
+  end if;
+
+  insert into players (room_id, name)
+  values (r.id, left(trim(player_name), 20))
+  returning id into pid;
+
+  return pid;
+end;
+$$;
+
+-- 6. Host-only: start the game
+create or replace function start_game(room_code text, p_host_key uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare rid uuid;
+begin
+  if not is_host(room_code, p_host_key) then
+    raise exception 'Not authorized';
+  end if;
+
+  update rooms
+  set status = 'playing', started_at = now()
+  where code = room_code and status = 'lobby'
+  returning id into rid;
+
+  if rid is not null then
+    update players p
+    set clue_role = case when t.rn % 2 = 1 then 'A' else 'B' end
+    from (
+      select id, row_number() over (order by joined_at) as rn
+      from players where room_id = rid
+    ) t
+    where p.id = t.id;
+  end if;
+end;
+$$;
+
+-- 7. Host-only: send a hint
+create or replace function send_hint(p_hint_id uuid, hint_message text, p_host_key uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  h hints%rowtype;
+  rcode text;
+begin
+  select r.code into rcode
+  from hints x join rooms r on r.id = x.room_id
+  where x.id = p_hint_id;
+
+  if rcode is null or not is_host(rcode, p_host_key) then
+    raise exception 'Not authorized';
+  end if;
+
+  update hints
+  set status = 'sent', message = left(hint_message, 500), sent_at = now()
+  where id = p_hint_id
+    and status = 'requested'
+    and exists (
+      select 1 from rooms
+      where rooms.id = hints.room_id and rooms.status = 'playing'
+    )
+  returning * into h;
+
+  if found then
+    update rooms set hints_used = hints_used + 1 where id = h.room_id;
+  end if;
+end;
+$$;
+
+-- 8. The existing functions now run with server privileges, since the browser can no longer write directly
+alter function submit_answer(text, text, text) security definer set search_path = public;
+alter function request_hint(text, text) security definer set search_path = public;
+alter function end_if_expired(text) security definer set search_path = public;
+
+-- 9. Lock the tables: browsers can read (and get live updates) but never write
+drop policy if exists "prototype open access" on rooms;
+drop policy if exists "prototype open access" on players;
+drop policy if exists "prototype open access" on puzzle_progress;
+drop policy if exists "prototype open access" on hints;
+
+create policy "read only" on rooms for select using (true);
+create policy "read only" on players for select using (true);
+create policy "read only" on puzzle_progress for select using (true);
+create policy "read only" on hints for select using (true);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -13,7 +13,7 @@ import { adjustedSeconds, HINT_PENALTY_SECONDS } from '@/lib/scoring';
 import Timer from '@/components/Timer';
 import PuzzleCard from '@/components/PuzzleCard';
 
-export default function RoomPage() {
+function RoomPage() {
   const { code } = useParams<{ code: string }>();
   const room = useRoom(code);
   const solved = usePuzzleProgress(room?.id);
@@ -154,5 +154,13 @@ export default function RoomPage() {
         </div>
       )}
     </main>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<main className="p-8">Loading...</main>}>
+      <RoomPage />
+    </Suspense>
   );
 }

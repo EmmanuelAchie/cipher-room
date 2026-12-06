@@ -9,22 +9,32 @@ type Props = {
   hint: Hint;
   puzzle: Puzzle | undefined;
   sentCount: number; // hints already sent for this puzzle
+  hostKey: string;
 };
 
-export default function HostHintCard({ hint, puzzle, sentCount }: Props) {
+export default function HostHintCard({
+  hint,
+  puzzle,
+  sentCount,
+  hostKey,
+}: Props) {
   const suggestions = puzzle?.hints ?? [];
   const [text, setText] = useState(
     suggestions[Math.min(sentCount, suggestions.length - 1)] ?? ''
   );
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
   async function send() {
     if (!text.trim()) return;
     setSending(true);
-    await supabase.rpc('send_hint', {
+    setError('');
+    const { error: rpcError } = await supabase.rpc('send_hint', {
       p_hint_id: hint.id,
       hint_message: text.trim(),
+      p_host_key: hostKey,
     });
+    if (rpcError) setError(rpcError.message);
     setSending(false);
   }
 
@@ -59,6 +69,7 @@ export default function HostHintCard({ hint, puzzle, sentCount }: Props) {
       >
         Send hint (+1 min penalty)
       </button>
+      {error && <p className="mt-2 text-red-600">{error}</p>}
     </div>
   );
 }
