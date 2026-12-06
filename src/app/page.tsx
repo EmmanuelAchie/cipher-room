@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import Link from 'next/link';
 
 // Letters only, no easily confused characters (no O/0, I/1)
 function makeCode(length = 4) {
@@ -111,6 +112,10 @@ export default function Home() {
           Join room
         </button>
       </section>
+
+      <Link href="/leaderboard" className="underline">
+        View leaderboard
+      </Link>
 
       {error && <p className="text-red-600">{error}</p>}
     </main>

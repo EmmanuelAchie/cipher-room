@@ -7,3 +7,13 @@ export type Room = {
   finished_at: string | null;
   hints_used: number;
 };
+
+export type Hint = {
+  id: string;
+  room_id: string;
+  puzzle_id: string;
+  status: 'requested' | 'sent';
+  message: string | null;
+  requested_at: string;
+  sent_at: string | null;
+};

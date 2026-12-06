@@ -1,13 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-type Props = { startedAt: string; durationSeconds: number };
+type Props = {
+  startedAt: string;
+  durationSeconds: number;
+  onExpire?: () => void;
+};
 
-export default function Timer({ startedAt, durationSeconds }: Props) {
+export default function Timer({ startedAt, durationSeconds, onExpire }: Props) {
   const [offset, setOffset] = useState(0); // server time minus local time
   const [now, setNow] = useState(Date.now());
+  const expireRef = useRef(onExpire);
+
+  useEffect(() => {
+    expireRef.current = onExpire;
+  });
 
   useEffect(() => {
     const before = Date.now();
@@ -25,6 +34,16 @@ export default function Timer({ startedAt, durationSeconds }: Props) {
 
   const endMs = new Date(startedAt).getTime() + durationSeconds * 1000;
   const remaining = Math.max(0, Math.ceil((endMs - (now + offset)) / 1000));
+  const expired = remaining === 0;
+
+  useEffect(() => {
+    if (!expired) return;
+    const call = () => expireRef.current?.();
+    call();
+    const id = setInterval(call, 2000);
+    return () => clearInterval(id);
+  }, [expired]);
+
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
   const ss = String(remaining % 60).padStart(2, '0');
 

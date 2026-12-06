@@ -67,6 +67,29 @@ $$;
 
 alter table rooms add column if not exists finished_at timestamptz;
 
+create or replace function end_if_expired(room_code text)
+returns text language plpgsql as $$
+declare
+  r rooms%rowtype;
+  deadline timestamptz;
+begin
+  select * into r from rooms where code = room_code;
+  if not found then return null; end if;
+
+  if r.status = 'playing' then
+    deadline := r.started_at + r.duration_seconds * interval '1 second';
+    if now() >= deadline then
+      update rooms
+      set status = 'lost', finished_at = deadline
+      where id = r.id and status = 'playing';
+      return 'lost';
+    end if;
+  end if;
+
+  return r.status;
+end;
+$$;
+
 create or replace function submit_answer(room_code text, p_puzzle_id text, guess text)
 returns boolean language plpgsql as $$
 declare
@@ -78,6 +101,12 @@ declare
 begin
   select * into r from rooms where code = room_code and status = 'playing';
   if not found then return false; end if;
+
+  -- Time already up? End the game and reject the answer.
+  if now() >= r.started_at + r.duration_seconds * interval '1 second' then
+    perform end_if_expired(room_code);
+    return false;
+  end if;
 
   correct := case p_puzzle_id
     when 'raven-key' then 'RAVEN'
@@ -117,3 +146,80 @@ begin
   return true;
 end;
 $$;
+
+
+
+
+
+-- Hints
+create table if not exists hints (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid references rooms(id) on delete cascade,
+  puzzle_id text not null,
+  status text not null default 'requested',  -- requested, sent
+  message text,
+  requested_at timestamptz default now(),
+  sent_at timestamptz
+);
+
+alter table hints enable row level security;
+create policy "prototype open access" on hints for all using (true) with check (true);
+alter publication supabase_realtime add table hints;
+
+create or replace function request_hint(room_code text, p_puzzle_id text)
+returns void language plpgsql as $$
+declare r rooms%rowtype;
+begin
+  select * into r from rooms where code = room_code and status = 'playing';
+  if not found then return; end if;
+
+  if exists (
+    select 1 from hints
+    where room_id = r.id and puzzle_id = p_puzzle_id and status = 'requested'
+  ) then
+    return;
+  end if;
+
+  insert into hints (room_id, puzzle_id) values (r.id, p_puzzle_id);
+end;
+$$;
+
+create or replace function send_hint(p_hint_id uuid, hint_message text)
+returns void language plpgsql as $$
+declare h hints%rowtype;
+begin
+  update hints
+  set status = 'sent', message = hint_message, sent_at = now()
+  where id = p_hint_id
+    and status = 'requested'
+    and exists (
+      select 1 from rooms
+      where rooms.id = hints.room_id and rooms.status = 'playing'
+    )
+  returning * into h;
+
+  if found then
+    update rooms set hints_used = hints_used + 1 where id = h.room_id;
+  end if;
+end;
+$$;
+
+-- Leaderboard: won games only, ranked client-side by adjusted_seconds
+create or replace view leaderboard as
+select
+  r.code,
+  (select string_agg(p.name, ', ' order by p.joined_at)
+   from players p where p.room_id = r.id) as team,
+  e.elapsed_seconds,
+  r.hints_used,
+  e.elapsed_seconds + r.hints_used * 60 as adjusted_seconds,
+  r.finished_at
+from rooms r
+cross join lateral (
+  select extract(epoch from (r.finished_at - r.started_at))::int as elapsed_seconds
+) e
+where r.status = 'won'
+  and r.started_at is not null
+  and r.finished_at is not null;
+
+grant select on leaderboard to anon, authenticated;
