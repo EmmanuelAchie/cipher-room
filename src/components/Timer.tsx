@@ -48,11 +48,7 @@ export default function Timer({ startedAt, durationSeconds, onExpire }: Props) {
   const ss = String(remaining % 60).padStart(2, '0');
 
   return (
-    <div
-      className={`text-6xl font-mono font-bold ${
-        remaining <= 60 ? 'text-red-600' : ''
-      }`}
-    >
+    <div className={`timer ${remaining <= 60 ? 'timer-low' : ''}`}>
       {mm}:{ss}
     </div>
   );

@@ -39,17 +39,17 @@ export default function HostHintCard({
   }
 
   return (
-    <div className="rounded border border-amber-500 bg-amber-50 p-3">
-      <p className="font-semibold">
-        Hint requested: {puzzle?.title ?? hint.puzzle_id}
+    <div className="alert alert-hint">
+      <p className="card-title">
+        💡 Hint requested: {puzzle?.title ?? hint.puzzle_id}
       </p>
 
-      <div className="mt-2 flex gap-2">
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
         {suggestions.map((_, i) => (
           <button
             key={i}
             onClick={() => setText(suggestions[i])}
-            className="rounded border px-2 py-1 text-sm"
+            className="btn btn-light btn-small"
           >
             Suggestion {i + 1}
           </button>
@@ -60,16 +60,22 @@ export default function HostHintCard({
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={3}
-        className="mt-2 w-full rounded border px-3 py-2"
+        className="input"
+        style={{ marginTop: '0.75rem' }}
       />
       <button
         onClick={send}
         disabled={sending || !text.trim()}
-        className="mt-2 w-full rounded bg-black px-4 py-2 text-white disabled:opacity-40"
+        className="btn btn-yellow btn-block"
+        style={{ marginTop: '0.75rem' }}
       >
         Send hint (+1 min penalty)
       </button>
-      {error && <p className="mt-2 text-red-600">{error}</p>}
+      {error && (
+        <p className="error" style={{ marginTop: '0.5rem' }}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }

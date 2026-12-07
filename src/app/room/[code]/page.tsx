@@ -10,6 +10,7 @@ import { useHints } from '@/lib/useHints';
 import { PUZZLES, type Role } from '@/lib/puzzles';
 import { formatDuration, secondsBetween } from '@/lib/format';
 import { adjustedSeconds, HINT_PENALTY_SECONDS } from '@/lib/scoring';
+import Brand from '@/components/Brand';
 import Timer from '@/components/Timer';
 import PuzzleCard from '@/components/PuzzleCard';
 
@@ -56,96 +57,112 @@ function RoomPage() {
     });
   }
 
-  if (!room) return <main className="p-8">Loading...</main>;
+  if (!room) {
+    return (
+      <main className="shell stack">
+        <Brand />
+        <p className="muted">Loading...</p>
+      </main>
+    );
+  }
 
   const elapsed = secondsBetween(room.started_at, room.finished_at);
 
   return (
-    <main className="mx-auto max-w-md p-6">
-      <p className="text-sm text-gray-500">Room {code}</p>
+    <main className="shell stack">
+      <div className="topbar">
+        <Brand />
+        <span className="pill">Room {code}</span>
+      </div>
+
+      {showPuzzles && role && (
+        <div>
+          <span className={`pill ${role === 'A' ? 'role-a' : 'role-b'}`}>
+            You are Player {role}
+          </span>
+        </div>
+      )}
 
       {room.status === 'lobby' && (
-        <p className="mt-4 text-xl">
-          You're in! Waiting for the host to start...
-        </p>
+        <div className="card">
+          <p className="card-title">You&apos;re in! 🎉</p>
+          <p className="muted">Waiting for the host to start the game...</p>
+        </div>
       )}
 
       {room.status === 'won' && (
-        <div className="mt-4 rounded border border-green-600 bg-green-50 p-4">
-          <h1 className="text-3xl font-bold text-green-800">You escaped!</h1>
-          <p className="mt-2">Time: {formatDuration(elapsed)}</p>
+        <div className="alert alert-win">
+          <h1 className="alert-title">You escaped! 🎉</h1>
+          <p style={{ marginTop: '0.5rem' }}>Time: {formatDuration(elapsed)}</p>
           <p>
             Hints used: {room.hints_used} (+
             {formatDuration(room.hints_used * HINT_PENALTY_SECONDS)})
           </p>
-          <p className="mt-1 text-xl font-semibold">
-            Final time: {formatDuration(adjustedSeconds(elapsed, room.hints_used))}
+          <p className="final">
+            Final time:{' '}
+            {formatDuration(adjustedSeconds(elapsed, room.hints_used))}
           </p>
-          <Link href="/leaderboard" className="mt-3 inline-block underline">
-            View leaderboard
+          <Link href="/leaderboard" className="btn btn-light">
+            🏆 View leaderboard
           </Link>
         </div>
       )}
 
       {room.status === 'lost' && (
-        <div className="mt-4 rounded border border-red-600 bg-red-50 p-4">
-          <h1 className="text-3xl font-bold text-red-800">Time's up!</h1>
-          <p className="mt-2 text-lg">
+        <div className="alert alert-lose">
+          <h1 className="alert-title">Time&apos;s up! ⏰</h1>
+          <p style={{ marginTop: '0.5rem' }}>
             You solved {solved.length} of {PUZZLES.length} puzzles.
           </p>
         </div>
       )}
 
       {room.status === 'playing' && room.started_at && (
-        <div className="mt-4">
-          <p className="text-sm text-gray-500">Time remaining</p>
-          <Timer
-            startedAt={room.started_at}
-            durationSeconds={room.duration_seconds}
-            onExpire={expire}
-          />
-
-          <div className="mt-4 flex flex-col gap-2">
-            {sentHints.map((h) => {
-              const title =
-                PUZZLES.find((p) => p.id === h.puzzle_id)?.title ?? h.puzzle_id;
-              return (
-                <div
-                  key={h.id}
-                  className="rounded border border-amber-500 bg-amber-50 p-3"
-                >
-                  <p className="text-sm font-semibold">
-                    Hint from the host ({title})
-                  </p>
-                  <p>{h.message}</p>
-                </div>
-              );
-            })}
-
-            {current && (
-              <button
-                onClick={requestHint}
-                disabled={pending}
-                className="rounded border border-black px-4 py-2 disabled:opacity-50"
-              >
-                {pending
-                  ? 'Hint requested. Waiting for the host...'
-                  : 'Request a hint (+1 min penalty)'}
-              </button>
-            )}
+        <div className="card stack">
+          <div>
+            <p className="label">Time remaining</p>
+            <Timer
+              startedAt={room.started_at}
+              durationSeconds={room.duration_seconds}
+              onExpire={expire}
+            />
           </div>
+
+          {sentHints.map((h) => {
+            const title =
+              PUZZLES.find((p) => p.id === h.puzzle_id)?.title ?? h.puzzle_id;
+            return (
+              <div key={h.id} className="alert alert-hint">
+                <p className="label">💡 Hint from the host · {title}</p>
+                <p className="hint-text">{h.message}</p>
+              </div>
+            );
+          })}
+
+          {current && (
+            <button
+              onClick={requestHint}
+              disabled={pending}
+              className="btn btn-light btn-block"
+            >
+              {pending
+                ? 'Hint requested. Waiting for the host...'
+                : '💡 Request a hint (+1 min penalty)'}
+            </button>
+          )}
         </div>
       )}
 
       {showPuzzles && (
-        <div className="mt-6 flex flex-col gap-6">
-          {!role && <p className="text-gray-500">Loading your clues...</p>}
+        <div className="stack">
+          {!role && <p className="muted">Loading your clues...</p>}
           {role &&
-            PUZZLES.map((p) => (
+            PUZZLES.map((p, i) => (
               <PuzzleCard
                 key={p.id}
                 puzzle={p}
                 role={role}
+                index={i}
                 solved={solved.includes(p.id)}
                 locked={!!p.requires && !solved.includes(p.requires)}
                 roomCode={code}
@@ -159,7 +176,13 @@ function RoomPage() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="p-8">Loading...</main>}>
+    <Suspense
+      fallback={
+        <main className="shell">
+          <p className="muted">Loading...</p>
+        </main>
+      }
+    >
       <RoomPage />
     </Suspense>
   );

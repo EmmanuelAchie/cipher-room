@@ -60,49 +60,64 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-8 p-6">
-      <h1 className="text-4xl font-bold">Cipher Room</h1>
+    <main className="shell stack" style={{ paddingTop: '2rem' }}>
+      <div>
+        <h1 className="hero-title">🔐 Cipher Room</h1>
+        <p className="hero-sub" style={{ marginTop: '0.5rem' }}>
+          Everyone holds half the clues. Solve it together before time runs out.
+        </p>
+      </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Host a game</h2>
+      <section className="card stack">
+        <h2 className="card-title" style={{ marginBottom: 0 }}>
+          Host a game
+        </h2>
+        <p className="muted">
+          Create a room, share the code, and run the game from your screen.
+        </p>
         <button
           onClick={createRoom}
           disabled={loading}
-          className="rounded bg-black px-4 py-3 text-white disabled:opacity-50"
+          className="btn btn-yellow btn-block"
         >
           Create room
         </button>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Join a game</h2>
+      <section className="card stack">
+        <h2 className="card-title" style={{ marginBottom: 0 }}>
+          Join a game
+        </h2>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Your name"
-          className="rounded border px-3 py-2"
+          autoComplete="off"
+          className="input"
         />
         <input
           value={joinCode}
           onChange={(e) => setJoinCode(e.target.value)}
-          placeholder="Room code"
+          placeholder="CODE"
           maxLength={4}
-          className="rounded border px-3 py-2 uppercase"
+          autoCapitalize="characters"
+          autoComplete="off"
+          className="input code-input"
         />
         <button
           onClick={joinRoom}
           disabled={loading}
-          className="rounded border border-black px-4 py-3 disabled:opacity-50"
+          className="btn btn-blue btn-block"
         >
           Join room
         </button>
       </section>
 
-      <Link href="/leaderboard" className="underline">
-        View leaderboard
-      </Link>
+      {error && <p className="error">{error}</p>}
 
-      {error && <p className="text-red-600">{error}</p>}
+      <Link href="/leaderboard" className="btn btn-light btn-block">
+        🏆 View leaderboard
+      </Link>
     </main>
   );
 }

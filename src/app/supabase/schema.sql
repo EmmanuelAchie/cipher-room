@@ -91,18 +91,17 @@ end;
 $$;
 
 create or replace function submit_answer(room_code text, p_puzzle_id text, guess text)
-returns boolean language plpgsql as $$
+returns boolean language plpgsql security definer set search_path = public as $$
 declare
   r rooms%rowtype;
   correct text;
   prereq text;
-  total_puzzles int := 2;  -- update this when you add puzzles
+  total_puzzles int := 6;  -- update this when you add puzzles
   solved_count int;
 begin
   select * into r from rooms where code = room_code and status = 'playing';
   if not found then return false; end if;
 
-  -- Time already up? End the game and reject the answer.
   if now() >= r.started_at + r.duration_seconds * interval '1 second' then
     perform end_if_expired(room_code);
     return false;
@@ -111,11 +110,19 @@ begin
   correct := case p_puzzle_id
     when 'raven-key' then 'RAVEN'
     when 'candle-dial' then '7341'
+    when 'cipher-wheel' then 'EMBER'
+    when 'keys-logic' then 'BRAM'
+    when 'mirror-grid' then 'PRISM'
+    when 'master-lock' then 'BEAM'
     else null
   end;
 
   prereq := case p_puzzle_id
     when 'candle-dial' then 'raven-key'
+    when 'cipher-wheel' then 'candle-dial'
+    when 'keys-logic' then 'cipher-wheel'
+    when 'mirror-grid' then 'keys-logic'
+    when 'master-lock' then 'mirror-grid'
     else null
   end;
 
@@ -146,6 +153,9 @@ begin
   return true;
 end;
 $$;
+
+-- Six puzzles need more time than 15 minutes (new rooms only)
+alter table rooms alter column duration_seconds set default 1800;
 
 
 

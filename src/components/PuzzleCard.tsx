@@ -10,6 +10,7 @@ type Props = {
   solved: boolean;
   locked: boolean;
   roomCode: string;
+  index: number;
 };
 
 export default function PuzzleCard({
@@ -18,6 +19,7 @@ export default function PuzzleCard({
   solved,
   locked,
   roomCode,
+  index,
 }: Props) {
   const [guess, setGuess] = useState('');
   const [message, setMessage] = useState('');
@@ -38,43 +40,52 @@ export default function PuzzleCard({
 
   if (locked) {
     return (
-      <section className="rounded border border-dashed p-4 text-gray-400">
-        <h2 className="text-xl font-bold">{puzzle.title}</h2>
-        <p className="mt-1">Locked. Solve the previous puzzle first.</p>
+      <section className="card puzzle-locked">
+        <p className="label">Puzzle {index + 1}</p>
+        <h2 className="puzzle-title">🔒 {puzzle.title}</h2>
+        <p>Locked. Solve the previous puzzle first.</p>
       </section>
     );
   }
 
   return (
-    <section className="rounded border p-4">
-      <h2 className="text-xl font-bold">{puzzle.title}</h2>
-      <p className="mt-1 text-gray-600">{puzzle.story}</p>
+    <section className={`card puzzle accent-${index % 4}`}>
+      <div className="row-between">
+        <span className="puzzle-num">Puzzle {index + 1}</span>
+        {solved && <span className="pill pill-green">✓ Solved</span>}
+      </div>
+      <h2 className="puzzle-title">{puzzle.title}</h2>
+      <p className="muted" style={{ marginTop: '0.3rem' }}>
+        {puzzle.story}
+      </p>
 
-      <div className="mt-4 rounded bg-gray-100 p-3">
-        <p className="text-sm font-semibold">{clue.heading}</p>
-        <pre className="mt-1 text-xl whitespace-pre-wrap">{clue.body}</pre>
+      <div className="clue">
+        <p className="label">{clue.heading}</p>
+        <pre className="clue-body">{clue.body}</pre>
       </div>
 
-      {solved ? (
-        <p className="mt-4 font-semibold text-green-700">Solved!</p>
-      ) : (
-        <div className="mt-4 flex gap-2">
+      {!solved && (
+        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
           <input
             value={guess}
             onChange={(e) => setGuess(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
             placeholder="Your answer"
-            className="flex-1 rounded border px-3 py-2 uppercase"
+            autoCapitalize="characters"
+            autoComplete="off"
+            className="input"
+            style={{ textTransform: 'uppercase' }}
           />
-          <button
-            onClick={submit}
-            className="rounded bg-black px-4 py-2 text-white"
-          >
+          <button onClick={submit} className="btn btn-yellow">
             Try
           </button>
         </div>
       )}
-      {message && <p className="mt-2 text-red-600">{message}</p>}
+      {message && (
+        <p className="error" style={{ marginTop: '0.6rem' }}>
+          {message}
+        </p>
+      )}
     </section>
   );
 }

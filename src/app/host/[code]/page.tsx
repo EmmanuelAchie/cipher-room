@@ -10,10 +10,18 @@ import { useHints } from '@/lib/useHints';
 import { PUZZLES } from '@/lib/puzzles';
 import { formatDuration, secondsBetween } from '@/lib/format';
 import { adjustedSeconds, HINT_PENALTY_SECONDS } from '@/lib/scoring';
+import Brand from '@/components/Brand';
 import Timer from '@/components/Timer';
 import HostHintCard from '@/components/HostHintCard';
 
 type Player = { id: string; name: string };
+
+const STATUS_LABEL: Record<string, string> = {
+  lobby: 'Lobby',
+  playing: 'In progress',
+  won: 'Escaped',
+  lost: 'Time up',
+};
 
 function HostPage() {
   const { code } = useParams<{ code: string }>();
@@ -88,47 +96,73 @@ function HostPage() {
   const elapsed = room ? secondsBetween(room.started_at, room.finished_at) : 0;
 
   return (
-    <main className="mx-auto max-w-md p-6">
-      <p className="text-sm text-gray-500">Room code</p>
-      <h1 className="mb-6 text-6xl font-bold tracking-widest">{code}</h1>
+    <main className="shell stack">
+      <div className="topbar">
+        <Brand />
+        {room && (
+          <span className="pill pill-yellow">
+            {STATUS_LABEL[room.status] ?? room.status}
+          </span>
+        )}
+      </div>
 
-      {!room && <p className="text-gray-500">Loading room...</p>}
+      <div className="card stack">
+        <p className="label">Room code</p>
+        <div className="code-tiles">
+          {code.split('').map((ch, i) => (
+            <div key={i} className={`code-tile tile-${i % 4}`}>
+              {ch}
+            </div>
+          ))}
+        </div>
+        <p className="muted">
+          Players open the site, tap &quot;Join a game&quot;, and enter this
+          code.
+        </p>
+      </div>
+
+      {!room && <p className="muted">Loading room...</p>}
 
       {room && hostKey === null && (
-        <p className="mb-6 rounded border border-gray-400 bg-gray-50 p-3 text-sm">
-          View only. This device didn't create this room, so host controls are
-          turned off.
-        </p>
+        <div className="alert alert-info">
+          <strong>View only.</strong> This device didn&apos;t create this room,
+          so host controls are turned off.
+        </div>
       )}
 
       {room?.status === 'lobby' && isHost && (
-        <button
-          onClick={startGame}
-          disabled={players.length < 2}
-          className="mb-6 w-full rounded bg-black px-4 py-3 text-white disabled:opacity-40"
-        >
-          Start game
-        </button>
+        <div className="stack">
+          <button
+            onClick={startGame}
+            disabled={players.length < 2}
+            className="btn btn-green btn-block"
+          >
+            ▶ Start game
+          </button>
+          {players.length < 2 && (
+            <p className="muted">Waiting for at least 2 players to join.</p>
+          )}
+        </div>
       )}
 
-      {actionError && <p className="mb-4 text-red-600">{actionError}</p>}
+      {actionError && <p className="error">{actionError}</p>}
 
       {room?.status === 'playing' && room.started_at && (
-        <div className="mb-6">
-          <p className="text-sm text-gray-500">Time remaining</p>
+        <div className="card">
+          <p className="label">Time remaining</p>
           <Timer
             startedAt={room.started_at}
             durationSeconds={room.duration_seconds}
             onExpire={expire}
           />
-          <p className="mt-2 text-sm text-gray-500">
+          <p className="muted" style={{ marginTop: '0.5rem' }}>
             Hints used: {room.hints_used}
           </p>
         </div>
       )}
 
       {room?.status === 'playing' && isHost && pendingHints.length > 0 && (
-        <div className="mb-6 flex flex-col gap-3">
+        <div className="stack">
           {pendingHints.map((h) => (
             <HostHintCard
               key={h.id}
@@ -146,72 +180,88 @@ function HostPage() {
       )}
 
       {room?.status === 'won' && (
-        <div className="mb-6 rounded border border-green-600 bg-green-50 p-4">
-          <p className="text-2xl font-bold text-green-800">Team escaped!</p>
-          <p className="mt-1">Time: {formatDuration(elapsed)}</p>
+        <div className="alert alert-win">
+          <h1 className="alert-title">Team escaped! 🎉</h1>
+          <p style={{ marginTop: '0.5rem' }}>Time: {formatDuration(elapsed)}</p>
           <p>
             Hints used: {room.hints_used} (+
             {formatDuration(room.hints_used * HINT_PENALTY_SECONDS)})
           </p>
-          <p className="mt-1 text-xl font-semibold">
+          <p className="final">
             Final time:{' '}
             {formatDuration(adjustedSeconds(elapsed, room.hints_used))}
           </p>
-          <Link href="/leaderboard" className="mt-3 inline-block underline">
-            View leaderboard
+          <Link href="/leaderboard" className="btn btn-light">
+            🏆 View leaderboard
           </Link>
         </div>
       )}
 
       {room?.status === 'lost' && (
-        <div className="mb-6 rounded border border-red-600 bg-red-50 p-4">
-          <p className="text-2xl font-bold text-red-800">Time ran out</p>
-          <p className="mt-1">
+        <div className="alert alert-lose">
+          <h1 className="alert-title">Time ran out ⏰</h1>
+          <p style={{ marginTop: '0.5rem' }}>
             The team solved {solved.length} of {PUZZLES.length} puzzles.
           </p>
         </div>
       )}
 
       {showProgress && (
-        <div className="mb-6">
-          <h2 className="mb-2 text-lg font-semibold">Puzzle progress</h2>
-          <ul className="flex flex-col gap-2">
-            {PUZZLES.map((p) => {
+        <div className="card">
+          <h2 className="card-title">Puzzle progress</h2>
+          <div className="list">
+            {PUZZLES.map((p, i) => {
               const isSolved = solved.includes(p.id);
               const isLocked = !!p.requires && !solved.includes(p.requires);
               return (
-                <li
-                  key={p.id}
-                  className="flex justify-between rounded border px-3 py-2"
-                >
-                  <span>{p.title}</span>
+                <div key={p.id} className="row">
                   <span>
-                    {isSolved ? 'Solved' : isLocked ? 'Locked' : 'In progress'}
+                    {i + 1}. {p.title}
                   </span>
-                </li>
+                  <span
+                    className={`pill ${
+                      isSolved
+                        ? 'pill-green'
+                        : isLocked
+                        ? 'pill-gray'
+                        : 'pill-yellow'
+                    }`}
+                  >
+                    {isSolved ? '✓ Solved' : isLocked ? 'Locked' : 'In progress'}
+                  </span>
+                </div>
               );
             })}
-          </ul>
+          </div>
         </div>
       )}
 
-      <h2 className="mb-2 text-lg font-semibold">
-        Players ({players.length})
-      </h2>
-      <ul className="flex flex-col gap-2">
-        {players.map((p) => (
-          <li key={p.id} className="rounded border px-3 py-2">
-            {p.name}
-          </li>
-        ))}
-      </ul>
+      <div className="card">
+        <h2 className="card-title">Players ({players.length})</h2>
+        {players.length === 0 && (
+          <p className="muted">No one has joined yet.</p>
+        )}
+        <div className="list">
+          {players.map((p) => (
+            <div key={p.id} className="row">
+              {p.name}
+            </div>
+          ))}
+        </div>
+      </div>
     </main>
   );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="p-8">Loading...</main>}>
+    <Suspense
+      fallback={
+        <main className="shell">
+          <p className="muted">Loading...</p>
+        </main>
+      }
+    >
       <HostPage />
     </Suspense>
   );
